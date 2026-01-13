@@ -1,0 +1,58 @@
+version: '3.8'
+
+services:
+  # SQL Server Database
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: cinematch-db
+    environment:
+      - ACCEPT_EULA=Y
+      - SA_PASSWORD=YourStrong@Passw0rd
+      - MSSQL_PID=Developer
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver-data:/var/opt/mssql
+      - ./database/setup_database.sql:/docker-entrypoint-initdb.d/setup.sql
+    healthcheck:
+      test: /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P YourStrong@Passw0rd -Q "SELECT 1"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Backend API
+  backend:
+    build: .
+    container_name: cinematch-backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      - FLASK_ENV=production
+      - DEBUG=False
+      - DB_SERVER=db
+      - DB_NAME=MovieChatbot
+      - DB_USER=sa
+      - DB_PASSWORD=YourStrong@Passw0rd
+      - TMDB_API_KEY=${TMDB_API_KEY}
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./logs:/app/logs
+    restart: unless-stopped
+
+  # Frontend (Optional)
+  frontend:
+    build: ./frontend
+    container_name: cinematch-frontend
+    depends_on:
+      - backend
+    ports:
+      - "8081:8081"
+    environment:
+      - VITE_API_URL=http://backend:5000
+    restart: unless-stopped
+
+volumes:
+  sqlserver-data:
+    driver: local
