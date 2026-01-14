@@ -245,6 +245,26 @@ def rate_movie():
             logger.info(f"Creating new user {user_id}")
             db.create_user(f"user_{user_id}")
         
+        # Fetch and cache movie details before saving rating
+        try:
+            movie_details = tmdb.get_movie_details(movie_id)
+            if movie_details:
+                movie_data = {
+                    'movie_id': movie_details['id'],
+                    'title': movie_details['title'],
+                    'overview': movie_details.get('overview', ''),
+                    'genres': ','.join(movie_details.get('genre_names', [])),
+                    'poster_path': movie_details.get('poster_path', ''),
+                    'vote_average': movie_details.get('vote_average', 0),
+                    'release_date': movie_details.get('release_date', ''),
+                    'popularity': movie_details.get('popularity', 0),
+                    'runtime': movie_details.get('runtime', 0)
+                }
+                db.cache_movie(movie_data)
+                logger.info(f"Cached movie {movie_id} for recommendations")
+        except Exception as cache_error:
+            logger.warning(f"Failed to cache movie {movie_id}: {str(cache_error)}")
+        
         # Save rating (keep 5-star scale for database)
         success = db.add_rating(user_id, movie_id, rating)
         
@@ -415,8 +435,34 @@ def like_movie(movie_id: int):
     try:
         data = request.get_json() or {}
         user_id = data.get('user_id', 1)
+        
+        # Fetch and cache movie details when user likes a movie
+        try:
+            movie_details = tmdb.get_movie_details(movie_id)
+            if movie_details:
+                movie_data = {
+                    'movie_id': movie_details['id'],
+                    'title': movie_details['title'],
+                    'overview': movie_details.get('overview', ''),
+                    'genres': ','.join(movie_details.get('genre_names', [])),
+                    'poster_path': movie_details.get('poster_path', ''),
+                    'vote_average': movie_details.get('vote_average', 0),
+                    'release_date': movie_details.get('release_date', ''),
+                    'popularity': movie_details.get('popularity', 0),
+                    'runtime': movie_details.get('runtime', 0)
+                }
+                db.cache_movie(movie_data)
+                logger.info(f"Cached liked movie {movie_id} for recommendations")
+        except Exception as cache_error:
+            logger.warning(f"Failed to cache liked movie {movie_id}: {str(cache_error)}")
+        
         success = db.add_like(user_id, movie_id)
         if success:
+            # Retrain recommender when user adds a like
+            try:
+                recommender.train()
+            except Exception as train_error:
+                logger.warning(f"Failed to retrain recommender: {str(train_error)}")
             return jsonify({'success': True}), 200
         return jsonify({'error': 'Failed to add like'}), 500
     except Exception as e:

@@ -18,10 +18,13 @@ const Browse = () => {
   const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null);
   const [ratingMovieId, setRatingMovieId] = useState<number | null>(null);
   const [genres, setGenres] = useState<{ id: number; name: string }[]>([]);
+  const [personalizedMovies, setPersonalizedMovies] = useState<Movie[]>([]);
+  const [isLoadingPersonalized, setIsLoadingPersonalized] = useState(false);
 
   useEffect(() => {
     loadGenres();
     loadMovies();
+    loadPersonalizedRecommendations();
   }, []);
 
   const loadGenres = async () => {
@@ -45,6 +48,19 @@ const Browse = () => {
       alert("Failed to load movies. Check console for details.");
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const loadPersonalizedRecommendations = async () => {
+    try {
+      setIsLoadingPersonalized(true);
+      const recommendations = await api.getPersonalizedRecommendations(1, 1, 15);
+      setPersonalizedMovies(recommendations.filter(m => m && m.id));
+    } catch (error) {
+      console.error("Failed to load personalized recommendations:", error);
+      setPersonalizedMovies([]);
+    } finally {
+      setIsLoadingPersonalized(false);
     }
   };
 
@@ -89,8 +105,10 @@ const Browse = () => {
     if (!ratingMovieId) return;
     
     try {
-      await api.rateMovie(ratingMovieId, rating);
+      await api.rateMovie(ratingMovieId, rating, 1); // Pass user_id = 1 (default user)
       setRatingMovieId(null);
+      // Reload personalized recommendations after rating
+      loadPersonalizedRecommendations();
     } catch (error) {
       console.error("Failed to rate movie:", error);
       alert("Failed to save rating. Please try again.");
@@ -193,39 +211,34 @@ const Browse = () => {
           </div>
         </div>
 
-        {/* Results */}
-        <div className="mb-6">
-          <p className="text-muted-foreground mb-4">
-            {isLoading ? "Searching..." : `${movies.length} movies found`}
-          </p>
-          
-          {isLoading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {[...Array(8)].map((_, i) => (
-                <MovieCardSkeleton key={i} />
-              ))}
-            </div>
-          ) : movies.length === 0 ? (
-            <div className="flex items-center justify-center py-20">
-              <div className="text-center">
-                <p className="text-muted-foreground mb-2">No movies found</p>
-                <p className="text-sm text-muted-foreground">Try adjusting your search or filters</p>
+        {/* Personalized Recommendations Section */}
+        {personalizedMovies.length > 0 && (
+          <div className="mb-12">
+            <h2 className="font-display text-2xl font-semibold mb-6 flex items-center gap-2">
+              <span className="text-gradient">🎯 Recommended For You</span>
+            </h2>
+            
+            {isLoadingPersonalized ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                {[...Array(15)].map((_, i) => (
+                  <MovieCardSkeleton key={i} />
+                ))}
               </div>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {movies.map((movie, index) => (
-                <MovieCard
-                  key={movie.id}
-                  {...movie}
-                  index={index}
-                  onClick={() => setSelectedMovie(movie)}
-                  onFavoriteChange={() => {}}
-                />
-              ))}
-            </div>
-          )}
-        </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                {personalizedMovies.map((movie, index) => (
+                  <MovieCard
+                    key={movie.id}
+                    {...movie}
+                    index={index}
+                    onClick={() => setSelectedMovie(movie)}
+                    onFavoriteChange={() => {}}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </main>
 
       {selectedMovie && (

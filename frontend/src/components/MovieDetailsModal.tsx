@@ -1,14 +1,16 @@
 import { X, Star, Play, Clock, Calendar, Users, ExternalLink, Heart, Bookmark } from "lucide-react";
 import { useState, useEffect } from "react";
 import type { Movie } from "@/types/movie";
+import { api } from "@/services/api";
 
 interface MovieDetailsModalProps {
   movie: Movie;
   onClose: () => void;
   onRate: (movieId: number) => void;
+  onLikeToggle?: () => void;
 }
 
-const MovieDetailsModal = ({ movie, onClose, onRate }: MovieDetailsModalProps) => {
+const MovieDetailsModal = ({ movie, onClose, onRate, onLikeToggle }: MovieDetailsModalProps) => {
   const [isFavorite, setIsFavorite] = useState(false);
   const [inWatchlist, setInWatchlist] = useState(false);
   const [showTrailer, setShowTrailer] = useState(false);
@@ -25,17 +27,31 @@ const MovieDetailsModal = ({ movie, onClose, onRate }: MovieDetailsModalProps) =
     setInWatchlist(watchlist.some((m: Movie) => m.id === movie.id));
   }, [movie.id]);
   
-  const toggleFavorite = () => {
+  const toggleFavorite = async () => {
     const favorites = JSON.parse(localStorage.getItem("favorites") || "[]");
     
-    if (isFavorite) {
-      const updated = favorites.filter((m: Movie) => m.id !== movie.id);
-      localStorage.setItem("favorites", JSON.stringify(updated));
-      setIsFavorite(false);
-    } else {
-      favorites.push(movie);
-      localStorage.setItem("favorites", JSON.stringify(favorites));
-      setIsFavorite(true);
+    try {
+      if (isFavorite) {
+        // Unlike in backend
+        await api.unlikeMovie(movie.id, 1);
+        const updated = favorites.filter((m: Movie) => m.id !== movie.id);
+        localStorage.setItem("favorites", JSON.stringify(updated));
+        setIsFavorite(false);
+      } else {
+        // Like in backend
+        await api.likeMovie(movie.id, 1);
+        favorites.push(movie);
+        localStorage.setItem("favorites", JSON.stringify(favorites));
+        setIsFavorite(true);
+      }
+      
+      // Notify parent to refresh recommendations
+      if (onLikeToggle) {
+        onLikeToggle();
+      }
+    } catch (error) {
+      console.error("Failed to toggle favorite:", error);
+      alert("Failed to update favorite. Please try again.");
     }
   };
   

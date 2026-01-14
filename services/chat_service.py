@@ -91,14 +91,25 @@ class ChatService:
             elif intent == 'year_search':
                 movies = self._handle_year_search(entities)
                 year = entities.get('year')
+                genre = entities.get('genre')
                 sort_type = entities.get('sort_type', 'popular')
                 
-                if sort_type == 'highest':
-                    response_text = f"Here are the highest rated movies from {year}! ⭐"
-                elif sort_type == 'lowest':
-                    response_text = f"Here are the lowest rated movies from {year}:"
+                if genre:
+                    # Genre + year search
+                    if sort_type == 'highest':
+                        response_text = f"Here are the highest rated {genre} movies from {year}! ⭐"
+                    elif sort_type == 'lowest':
+                        response_text = f"Here are the lowest rated {genre} movies from {year}:"
+                    else:
+                        response_text = f"Here are some great {genre} movies from {year}! 🍿"
                 else:
-                    response_text = f"Here are some popular movies from {year}:"
+                    # Just year search
+                    if sort_type == 'highest':
+                        response_text = f"Here are the highest rated movies from {year}! ⭐"
+                    elif sort_type == 'lowest':
+                        response_text = f"Here are the lowest rated movies from {year}:"
+                    else:
+                        response_text = f"Here are some popular movies from {year}:"
             
             elif intent == 'title_search':
                 movies = self._handle_title_search(entities)
@@ -272,6 +283,7 @@ class ChatService:
     def _handle_year_search(self, entities: Dict) -> List[Dict]:
         """Handle year/decade search request"""
         year = entities.get('year')
+        genre = entities.get('genre')
         sort_type = entities.get('sort_type', 'popular')
         
         if not year:
@@ -288,8 +300,14 @@ class ChatService:
             sort_by = 'popularity.desc'
             min_rating = 6.0
         
-        # Discover movies from that year
+        # If genre is specified, get genre ID
+        genre_id = None
+        if genre:
+            genre_id = self.tmdb.get_genre_id(genre)
+        
+        # Discover movies from that year (with optional genre filter)
         result = self.tmdb.discover_movies(
+            genre=genre_id,
             year=year,
             sort_by=sort_by,
             min_rating=min_rating
@@ -355,16 +373,45 @@ class ChatService:
     
     def _handle_general(self, user_id: int, entities: Dict) -> List[Dict]:
         """Handle general recommendation request"""
-        # Get user's rating history
-        ratings = self.db.get_user_ratings(user_id)
+        from services.recommender import get_recommender
         
-        if len(ratings) >= 5:
-            # User has enough ratings, use collaborative filtering
-            # For now, return popular movies (will be enhanced with ML)
+        # Get user's rating and like history
+        ratings = self.db.get_user_ratings(user_id)
+        likes = self.db.get_user_likes(user_id)
+        
+        # If user has interactions, use the hybrid recommender
+        if len(ratings) >= 3 or len(likes) >= 5:
+            try:
+                recommender = get_recommender()
+                recommendations = recommender.recommend(user_id, n=10)
+                
+                if recommendations:
+                    print(f"Returning {len(recommendations)} personalized recommendations for user {user_id}")
+                    # Convert cached movie format to TMDb format
+                    tmdb_formatted = []
+                    for rec in recommendations:
+                        movie_id = rec.get('movie_id') or rec.get('id')
+                        if movie_id:
+                            try:
+                                # Fetch full details to ensure consistent format
+                                details = self.tmdb.get_movie_details(movie_id)
+                                if details:
+                                    tmdb_formatted.append(details)
+                            except Exception as e:
+                                print(f"Failed to fetch details for movie {movie_id}: {e}")
+                    
+                    if tmdb_formatted:
+                        return tmdb_formatted
+            except Exception as e:
+                print(f"Error getting personalized recommendations: {e}")
+                import traceback
+                traceback.print_exc()
+        
+        # Fallback: New user or recommender failed, return trending/popular movies
+        if len(ratings) > 0:
             result = self.tmdb.get_popular_movies()
             return result.get('results', []) if result else []
         else:
-            # New user, return trending/popular movies
             result = self.tmdb.get_trending_movies('week')
             return result.get('results', []) if result else []
     

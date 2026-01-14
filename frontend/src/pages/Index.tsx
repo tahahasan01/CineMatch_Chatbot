@@ -752,6 +752,10 @@ const Index = () => {
             setSelectedMovie(null);
             setRatingMovieId(movieId);
           }}
+          onLikeToggle={() => {
+            // Refresh personalized recommendations when user likes/unlikes a movie
+            loadPersonalizedRecommendations();
+          }}
         />
       )}
 

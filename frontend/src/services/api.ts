@@ -200,6 +200,30 @@ export const api = {
   },
 
   /**
+   * Like a movie
+   */
+  async likeMovie(movieId: number, userId: number = 1): Promise<void> {
+    const response = await fetch(`${API_BASE_URL}/movie/${movieId}/like`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user_id: userId }),
+    });
+    if (!response.ok) throw new Error("Failed to like movie");
+  },
+
+  /**
+   * Unlike a movie
+   */
+  async unlikeMovie(movieId: number, userId: number = 1): Promise<void> {
+    const response = await fetch(`${API_BASE_URL}/movie/${movieId}/unlike`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user_id: userId }),
+    });
+    if (!response.ok) throw new Error("Failed to unlike movie");
+  },
+
+  /**
    * Get personalized recommendations based on user's viewing history
    */
   async getPersonalizedRecommendations(userId: number, page: number = 1, limit: number = 10): Promise<Movie[]> {
